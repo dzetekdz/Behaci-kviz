@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zeměpisná Bojovka - Pokročilá</title>
+    
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        :root { --blue: #2563eb; --red: #dc2626; --bg: #0f172a; }
+        body { font-family: sans-serif; background: var(--bg); margin: 0; padding: 15px; display: flex; justify-content: center; color: white; }
+        .app-card { width: 100%; max-width: 450px; background: #1e293b; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); overflow: hidden; min-height: 70vh; border: 1px solid #334155; }
+        .content { padding: 20px; text-align: center; }
+        
+        #reader { width: 100%; border-radius: 15px; overflow: hidden; background: #000; margin-bottom: 15px; }
+        
+        .screen { display: none; }
+        .active { display: block; }
+        
+        .btn { background: var(--blue); color: white; border: none; padding: 16px; width: 100%; border-radius: 12px; font-weight: bold; font-size: 16px; cursor: pointer; margin-top: 10px; }
+        .btn:active { transform: scale(0.96); }
+        .btn-opt { background: #334155; color: white; border: 2px solid #475569; text-align: left; margin-bottom: 8px; }
+        
+        .warning-box { background: #450a0a; color: #fca5a5; padding: 12px; border-radius: 10px; font-size: 13px; font-weight: bold; margin-top: 15px; border: 1px solid #7f1d1d; }
+        h2 { margin-top: 0; }
+    </style>
+</head>
+<body>
+
+<div class="app-card">
+    <div class="content">
+        <div id="screen-main" class="screen active">
+            <h2>🛰️ Geografická Bojovka</h2>
+            <p>Najdi stanoviště a naskenuj QR kód pro spuštění pokročilého testu.</p>
+            <div id="reader"></div>
+            <button class="btn" id="scan-btn" onclick="startScanner()">📸 SKENOVAT KÓD</button>
+        </div>
+
+        <div id="screen-quiz" class="screen">
+            <h2 id="q-title" style="color: #60a5fa;">Test</h2>
+            <p id="q-text" style="font-size: 18px; margin-bottom: 20px;"></p>
+            <div id="options-list"></div>
+            <div class="warning-box">
+                ⚠️ POZOR: Špatná odpověď nebo odchod z webu = RESET!
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Zachována stejná struktura i tajenka (HARTENBERG + X), otázky jsou obtížnější (6.-9. třída)
+    const gameData = {
+        "STANOVISTE-1": { 
+            letter: "E", 
+            questions: [
+                { q: "Který proces je primárně zodpovědný za vznik hlubokomořských příkopů (např. Mariánského)?", a: 0, opt: ["Subdukce (podsouvání desek)", "Spreading (rozšiřování oceánského dna)", "Orogeneze (vrásnění pevnin)", "Eroze mořskými proudy"] },
+                { q: "Jak se nazývá místo uvnitř zemské kůry, kde zemětřesení skutečně vzniká (ohnisko)?", a: 2, opt: ["Epicentrum", "Seismograf", "Hypocentrum", "Zlomová linie"] }
+            ]
+        },
+        "STANOVISTE-2": { 
+            letter: "R", 
+            questions: [
+                { q: "Která vrstva atmosféry nás chrání před UV zářením a v jaké výšce se nachází její maximum?", a: 1, opt: ["Troposféra (cca 50 km)", "Stratosféra (cca 20–30 km)", "Termosféra (cca 100 km)", "Mezosféra (cca 5 km)"] },
+                { q: "Který z těchto plynů má sice menší objem v atmosféře než CO2, ale zachycuje teplo mnohonásobně účinněji (silný skleníkový plyn)?", a: 2, opt: ["Dusík (N2)", "Oxid uhelnatý (CO)", "Metan (CH4)", "Kyslík (O2)"] }
+            ]
+        },
+        "STANOVISTE-3": { 
+            letter: "H", 
+            questions: [
+                { q: "Pokud je v Londýně (0. poledník) přesně 12:00 slunečního času, kolik hodin je na 45° východní délky?", a: 2, opt: ["9:00", "13:00", "15:00", "16:00"] },
+                { q: "Které evropské hlavní město je sice geograficky nejsevernější, ale díky Golfskému proudu má překvapivě mírné zimy a nezamrzající přístav?", a: 0, opt: ["Reykjavík", "Oslo", "Helsinky", "Stockholm"] }
+            ]
+        },
+        "STANOVISTE-4": { 
+            letter: "B", 
+            questions: [
+                { q: "Které město v USA je považováno za neoficiální centrum Silicon Valley a technologického průmyslu?", a: 3, opt: ["Los Angeles", "New York", "Seattle", "San Jose (oblast San Francisca)"] },
+                { q: "Které americké město utrpělo v roce 2005 obrovské škody kvůli selhání protipovodňových hrází při hurikánu Katrina?", a: 1, opt: ["Miami", "New Orleans", "Houston", "Tampa"] }
+            ]
+        },
+        "STANOVISTE-5": { 
+            letter: "A", 
+            questions: [
+                { q: "Který asijský stát má téměř totožnou vlajku jako Polsko, pouze s obráceným pořadím barev (červená nahoře, bílá dole)?", a: 0, opt: ["Indonésie", "Singapur", "Thajsko", "Filipíny"] },
+                { q: "Která africká země má na své vlajce vyobrazený stylizovaný černý koráb (hvězdu) a jako jediná na světě má tvar státní vlajky striktně čtvercový spolu se Švýcarskem?", a: 3, opt: ["Tunisko (Není čtvercová)", "Keňa (Není čtvercová)", "Jihoafrická republika", "Vatikán (Pozor, otázka chyták – Vatikán je v Evropě, africký čtverec neexistuje)"] }
+            ]
+        },
+        "STANOVISTE-6": { 
+            letter: "G", 
+            questions: [
+                { q: "Které geomorfologické pohoří v ČR má druhý nejvyšší vrchol v zemi (mimo Krkonoše)?", a: 1, opt: ["Šumava", "Hrubý Jeseník", "Moravskoslezské Beskydy", "Krušné hory"] },
+                { q: "Která řeka odvodňuje historické území Slezska na našem území a do kterého úmoří patří?", a: 2, opt: ["Morava – Černé moře", "Labe – Severní moře", "Odra – Baltské moře", "Opava – Černé moře"] }
+            ]
+        },
+        "STANOVISTE-7": { 
+            letter: "N", 
+            questions: [
+                { q: "Ve kterém kraji ČR najdeme CHKO Křivoklátsko a historické město Kutná Hora?", a: 0, opt: ["Středočeský kraj", "Jihočeský kraj", "Pardubický kraj", "Plzeňský kraj"] },
+                { q: "Které z těchto měst NENÍ statutárním městem a zároveň není centrem samosprávného kraje?", a: 3, opt: ["Liberec", "Jihlava", "Zlín", "Litoměřice"] }
+            ]
+        },
+        "STANOVISTE-8": { 
+            letter: "T", 
+            questions: [
+                { q: "Který druh nákladní dopravy vykazuje celosvětově vůbec nejnižší finanční náklady na tunu přepraveného zboží na extrémní vzdálenosti?", a: 1, opt: ["Železniční doprava", "Námořní doprava", "Letecká doprava", "Potrubní doprava (pro kusové zboží)"] }
+            ]
+        },
+        "STANOVISTE-9": { 
+            letter: "R", 
+            questions: [
+                { q: "Který průplav, dokončený v roce 1914, zkrátil námořní cestu mezi New Yorkem a San Franciscem o více než 10 000 km?", a: 0, opt: ["Panamský průplav", "Suezský průplav", "Korintský průplav", "Kielský průplav"] },
+                { q: "Co v socioekonomické geografii označuje pojem 'barycentrum obyvatelstva'?", a: 2, opt: ["Místo s nejvyšší hustotou zalidnění", "Nejníže položené město v zemi", "Geografický střed rozložení obyvatelstva (těžiště)", "Hlavní ekonomické centrum státu"] }
+            ]
+        },
+        "STANOVISTE-10": { 
+            letter: "G", 
+            questions: [
+                { q: "Který pojem označuje negativní jev, kdy masivní příval turistů ničí kulturu a infrastrukturu měst (např. Benátky či Barcelona)?", a: 1, opt: ["Gentrifikace", "Overtourism", "Suburbanizace", "Ekoturismus"] },
+                { q: "Který stát světa generuje největší finanční příjmy z mezinárodního cestovního ruchu (i když nemusí být nutně první v počtu návštěvníků)?", a: 0, opt: ["USA", "Francie", "Španělsko", "Čína"] }
+            ]
+        },
+        "STANOVISTE-11": { 
+            letter: "X", 
+            questions: [
+                { q: "Které asijské vnitrozemské jezero téměř vyschlo kvůli masivnímu odvádění vody z řek Amudarja a Syrdarja na zavlažování polí s bavlnou?", a: 3, opt: ["Bajkal", "Kaspické moře", "Mrtvé moře", "Aralské jezero"] },
+                { q: "Jak se nazývá biom subarktického pásu tvořený rozsáhlými jehličnatými lesy na severu Ruska a Kanady?", a: 1, opt: ["Tundra", "Tajga", "Step", "Pampa"] }
+            ]
+        }
+    };
+
+    let activeQuiz = false;
+    let currentQ = 0;
+    let currentData = null;
+    let scannerRunning = false;
+
+    const html5QrCode = new Html5Qrcode("reader");
+    
+    function startScanner() {
+        if (scannerRunning) return;
+        
+        document.getElementById('scan-btn').style.display = 'none';
+        scannerRunning = true;
+
+        html5QrCode.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: { width: 250, height: 250 } },
+            (text) => {
+                const code = text.trim().toUpperCase();
+                if(gameData[code]) {
+                    html5QrCode.stop().then(() => {
+                        scannerRunning = false;
+                        startQuiz(code);
+                    }).catch(err => {
+                        console.error("Chyba při zastavování kamery:", err);
+                        startQuiz(code);
+                    });
+                }
+            }
+        ).catch(err => {
+            alert("Chyba: Kamera vyžaduje HTTPS nebo povolení v prohlížeči!");
+            document.getElementById('scan-btn').style.display = 'block';
+            scannerRunning = false;
+        });
+    }
+
+    function startQuiz(code) {
+        activeQuiz = true;
+        currentData = gameData[code];
+        currentQ = 0;
+        document.getElementById('screen-main').classList.remove('active');
+        document.getElementById('screen-quiz').classList.add('active');
+        document.getElementById('q-title').innerText = "Stanoviště " + code.replace("STANOVISTE-", "");
+        showQuestion();
+    }
+
+    function showQuestion() {
+        const qData = currentData.questions[currentQ];
+        document.getElementById('q-text').innerText = qData.q;
+        const list = document.getElementById('options-list');
+        list.innerHTML = "";
+        
+        qData.opt.forEach((o, i) => {
+            const b = document.createElement('button');
+            b.className = "btn btn-opt";
+            b.innerText = o;
+            b.onclick = () => {
+                if(i === qData.a) {
+                    currentQ++;
+                    if(currentQ < currentData.questions.length) {
+                        showQuestion();
+                    } else { 
+                        alert("🏅 Správně! Tvé písmeno je: " + currentData.letter); 
+                        location.reload(); 
+                    }
+                } else { 
+                    alert("❌ ŠPATNĚ! Postup byl resetován."); 
+                    location.reload(); 
+                }
+            };
+            list.appendChild(b);
+        });
+    }
+
+    // Ochrana proti podvádění (přepnutí karty)
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden && activeQuiz) {
+            location.reload();
+        }
+    });
+</script>
+</body>
+</html>
